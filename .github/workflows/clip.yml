@@ -98,5 +98,105 @@ jobs:
           name: clips
           path: clips
           if-no-files-found: warn
+
+On Thu, Dec 10, 2026 at 3:27 PM Sahil <sahiljaved1098@gmail.com> wrote:
+name: Make clips
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Stream or video URL"
+        required: true
+      clips:
+        description: "How many clips"
+        default: "3"
+      min:
+        description: "Minimum clip seconds"
+        default: "15"
+      max:
+        description: "Maximum clip seconds"
+        default: "45"
+      captions:
+        description: "Captions"
+        type: choice
+        options: [on, off]
+        default: on
+      hook:
+        description: "'auto', 'off', or your hook text"
+        default: "auto"
+      height:
+        description: "Output height (1080, 1440, 1920, 2160)"
+        default: "1080"
+      section:
+        description: "Optional: only this part, e.g. 1:00:00-2:30:00"
+        default: ""
+      chunk:
+        description: "Optional: process in N-minute pieces, e.g. 30"
+        default: ""
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg (only if missing)
+        run: |
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
+            echo "ffmpeg already available: $(ffmpeg -version | head -n1)"
+          else
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Install ClipForge
+        run: python -m pip install -r requirements.txt
+
+      - name: Write YouTube cookies (only if the secret is set)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then
+            printf '%s\n' "$YT_COOKIES" > cookies.txt
+            echo "cookies.txt written from the YT_COOKIES secret"
+          else
+            echo "no YT_COOKIES secret; running without cookies"
+          fi
+
+      - name: Find moments and render clips
+        env:
+          URL: ${{ inputs.url }}
+          CLIPS: ${{ inputs.clips }}
+          MIN: ${{ inputs.min }}
+          MAX: ${{ inputs.max }}
+          CAPTIONS: ${{ inputs.captions }}
+          HOOK: ${{ inputs.hook }}
+          HEIGHT: ${{ inputs.height }}
+          SECTION: ${{ inputs.section }}
+          CHUNK: ${{ inputs.chunk }}
+        run: |
+          CAP_FLAG=--captions
+          [ "$CAPTIONS" = "off" ] && CAP_FLAG=--no-captions
+          EXTRA=()
+          [ -n "$SECTION" ] && EXTRA+=(--section "$SECTION")
+          [ -n "$CHUNK" ] && EXTRA+=(--chunk "$CHUNK")
+          [ -f cookies.txt ] && EXTRA+=(--cookies cookies.txt)
+          python -m clipforge run "$URL" \
+            --clips "$CLIPS" --min "$MIN" --max "$MAX" \
+            $CAP_FLAG --hook "$HOOK" --height "$HEIGHT" \
+            "${EXTRA[@]}" --outdir clips
+
+      - name: Upload clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clips
           path: clips
           if-no-files-found: warn
