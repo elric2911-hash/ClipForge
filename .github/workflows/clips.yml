@@ -1,4 +1,51 @@
-  - name: Install ffmpeg (only if missing)
+name: Make clips
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Stream or video URL"
+        required: true
+      clips:
+        description: "How many clips"
+        default: "3"
+      min:
+        description: "Minimum clip seconds"
+        default: "15"
+      max:
+        description: "Maximum clip seconds"
+        default: "45"
+      captions:
+        description: "Captions"
+        type: choice
+        options: [on, off]
+        default: on
+      hook:
+        description: "'auto', 'off', or your hook text"
+        default: "auto"
+      height:
+        description: "Output height (1080, 1440, 1920, 2160)"
+        default: "1080"
+      section:
+        description: "Optional: only this part, e.g. 1:00:00-2:30:00"
+        default: ""
+      chunk:
+        description: "Optional: process in N-minute pieces, e.g. 30"
+        default: ""
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg (only if missing)
         run: |
           if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
             echo "ffmpeg already available: $(ffmpeg -version | head -n1)"
@@ -51,8 +98,5 @@
           name: clips
           path: clips
           if-no-files-found: warn
-        uses: actions/upload-artifact@v4
-        with:
-          name: clips
           path: clips
           if-no-files-found: warn
